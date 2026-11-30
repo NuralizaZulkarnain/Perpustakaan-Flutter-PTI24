@@ -1,8 +1,11 @@
 class User {
   final String id;
-  final String name;
-  final String email;
-  final String password;
+  String name;
+  String email;
+  String password;
+  String phone;
+  String address;
+  final String role;
   final bool isActive;
   final DateTime registeredAt;
 
@@ -11,6 +14,9 @@ class User {
     required this.name,
     required this.email,
     required this.password,
+    this.phone = '',
+    this.address = '',
+    this.role = 'member',
     this.isActive = true,
     DateTime? registeredAt,
   }) : registeredAt = registeredAt ?? DateTime.now();

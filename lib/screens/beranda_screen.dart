@@ -12,7 +12,7 @@ class BerandaScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<LibraryProvider>(context);
-    final currentCategoryBooks = provider.getCurrentCategoryBooks().take(6).toList();
+    final currentCategoryBooks = provider.searchBooks('').take(6).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -99,7 +99,7 @@ class BerandaScreen extends StatelessWidget {
 
   Widget _buildBorrowStatus(LibraryProvider provider) {
     final borrowedCount = provider.borrowedCount;
-    final remainingSlots = 3 - borrowedCount;
+    final remainingSlots = provider.maxBorrowLimit - borrowedCount;
     
     return Container(
       padding: const EdgeInsets.all(16),
@@ -116,7 +116,7 @@ class BerandaScreen extends StatelessWidget {
             children: [
               const Text('Status Peminjaman', style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 4),
-              Text('$borrowedCount / 3 buku dipinjam'),
+              Text('$borrowedCount / ${provider.maxBorrowLimit} buku dipinjam'),
               const SizedBox(height: 4),
               Text(
                 'Sisa kuota: $remainingSlots buku',
@@ -127,7 +127,7 @@ class BerandaScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: borrowedCount >= 3 ? Colors.red : Colors.green,
+              color: borrowedCount >= provider.maxBorrowLimit ? Colors.red : Colors.green,
               shape: BoxShape.circle,
             ),
             child: Text(
@@ -153,6 +153,10 @@ class BerandaScreen extends StatelessWidget {
           IconData categoryIcon;
           
           switch (category) {
+            case 'Semua':
+              categoryColor = const Color(0xFF2E7D32);
+              categoryIcon = Icons.apps;
+              break;
             case 'SD':
               categoryColor = Colors.blue;
               categoryIcon = Icons.school;

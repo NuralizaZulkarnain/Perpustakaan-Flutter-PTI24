@@ -3,10 +3,10 @@ class Book {
   final String title;
   final String author;
   final String category;
-  bool isAvailable;
-  String? borrowDate;
-  String? returnDate;
-  String? imageUrl;
+  final bool isAvailable;
+  final String? imageUrl;
+  final String? borrowDate;
+  final String? returnDate;
 
   Book({
     required this.id,
@@ -14,8 +14,8 @@ class Book {
     required this.author,
     required this.category,
     required this.isAvailable,
+    this.imageUrl,
     this.borrowDate,
     this.returnDate,
-    this.imageUrl,
   });
 }

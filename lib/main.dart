@@ -4,6 +4,7 @@ import 'screens/login_screen.dart';
 import 'screens/main_screen.dart';
 import 'screens/admin_screen.dart';  // IMPORT INI
 import 'providers/library_provider.dart';
+import 'widgets/auth_guard.dart';
 
 void main() {
   runApp(
@@ -28,8 +29,8 @@ class MyApp extends StatelessWidget {
       initialRoute: '/',
       routes: {
         '/': (context) => const LoginScreen(),
-        '/main': (context) => const MainScreen(),
-        '/admin': (context) => const AdminScreen(),  // TAMBAHKAN INI
+        '/main': (context) => const AuthGuard(child: MainScreen()),
+        '/admin': (context) => const AuthGuard(adminOnly: true, child: AdminScreen()),
       },
     );
   }

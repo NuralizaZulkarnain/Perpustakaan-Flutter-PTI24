@@ -400,18 +400,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () {
               final provider = Provider.of<LibraryProvider>(context, listen: false);
               
-              // Update nama dan email ke provider
-              provider.updateProfile(
+              // Simpan semua data ke akun di provider
+              final error = provider.updateProfile(
                 nameController.text.trim(),
                 emailController.text.trim(),
+                phone: phoneController.text.trim(),
+                address: addressController.text.trim(),
               );
+              if (error != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(error), backgroundColor: Colors.red),
+                );
+                return;
+              }
               
               // Update semua data di state lokal
               setState(() {
-                _currentName = nameController.text.trim();
-                _currentEmail = emailController.text.trim();
-                _currentPhone = phoneController.text.trim();
-                _currentAddress = addressController.text.trim();
+                _currentName = provider.currentMemberName;
+                _currentEmail = provider.currentMemberEmail;
+                _currentPhone = provider.currentMemberPhone;
+                _currentAddress = provider.currentMemberAddress;
               });
               
               Navigator.pop(dialogContext);

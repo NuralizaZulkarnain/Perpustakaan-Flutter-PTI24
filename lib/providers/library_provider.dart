@@ -4,25 +4,30 @@ import '../models/user.dart';
 
 class LibraryProvider extends ChangeNotifier {
   // ==================== DATA USER ====================
-  String _currentMemberName = 'Peserta';
-  String _currentMemberEmail = '';
-  String _currentMemberPassword = '';
-  String _currentMemberRole = 'member';
-  String _currentMemberPhone = '';
-  String _currentMemberAddress = '';
-  bool _isLoggedIn = false;
-  
-  final List<Map<String, String>> _registeredUsers = [];
+  // Akun admin simulasi. Kata sandinya ikut terkirim ke browser, sehingga
+  // BUKAN pengamanan nyata. Autentikasi asli memerlukan backend.
+  final User _admin = User(
+    id: 'admin',
+    name: 'Administrator',
+    email: 'admin@smartlibrary.com',
+    password: 'admin123',
+    role: 'admin',
+  );
+
+  // Satu-satunya sumber data akun anggota.
   final List<User> _users = [];
-  
-  String get currentMemberName => _currentMemberName;
-  String get currentMemberEmail => _currentMemberEmail;
-  String get currentMemberPassword => _currentMemberPassword;
-  String get currentMemberRole => _currentMemberRole;
-  String get currentMemberPhone => _currentMemberPhone;
-  String get currentMemberAddress => _currentMemberAddress;
-  bool get isLoggedIn => _isLoggedIn;
-  bool get isAdmin => _currentMemberRole == 'admin';
+  int _lastUserId = 0;
+
+  // null berarti belum login.
+  User? _currentUser;
+
+  String get currentMemberName => _currentUser?.name ?? 'Peserta';
+  String get currentMemberEmail => _currentUser?.email ?? '';
+  String get currentMemberRole => _currentUser?.role ?? 'member';
+  String get currentMemberPhone => _currentUser?.phone ?? '';
+  String get currentMemberAddress => _currentUser?.address ?? '';
+  bool get isLoggedIn => _currentUser != null;
+  bool get isAdmin => _currentUser?.role == 'admin';
 
   // ==================== DATA BUKU ====================
   final List<Book> _books = [];
@@ -32,43 +37,47 @@ class LibraryProvider extends ChangeNotifier {
   String get selectedCategory => _selectedCategory;
 
   // ==================== PEMINJAMAN ====================
-  final List<Book> _borrowedBooks = [];
-  final List<Map<String, dynamic>> _completedBorrowings = [];
+  // Disimpan per ID pengguna, sehingga tidak hilang saat logout.
+  final Map<String, List<Book>> _loans = {};
+  final Map<String, List<Map<String, dynamic>>> _history = {};
   final int _maxBorrowLimit = 3;
-  
-  List<Book> get borrowedBooks => _borrowedBooks;
-  int get borrowedCount => _borrowedBooks.length;
+
+  // Milik pengguna yang sedang login.
+  List<Book> get borrowedBooks => List.unmodifiable(_loans[_currentUser?.id] ?? const <Book>[]);
+  int get borrowedCount => borrowedBooks.length;
   int get maxBorrowLimit => _maxBorrowLimit;
-  List<Map<String, dynamic>> get completedBorrowings => _completedBorrowings;
+  List<Map<String, dynamic>> get completedBorrowings =>
+      List.unmodifiable(_history[_currentUser?.id] ?? const <Map<String, dynamic>>[]);
+
+  // Milik semua pengguna (untuk halaman admin).
+  List<Book> getAllBorrowedBooks() => _loans.values.expand((list) => list).toList();
+  List<Book> getAllCompletedBorrowingsAsBooks() =>
+      _toBooks(_history.values.expand((list) => list));
 
   // ==================== KONSTRUKTOR ====================
   LibraryProvider() {
     _initializeBooks();
     _initializeSampleUsers();
-    _initializeUsers();
   }
 
   // ==================== INISIALISASI ====================
   void _initializeSampleUsers() {
-    _registeredUsers.addAll([
-      {'name': 'User Test', 'email': 'user@example.com', 'password': 'password123', 'phone': '08123456789', 'address': 'Jl. Contoh No. 123'},
-      {'name': 'John Doe', 'email': 'john@example.com', 'password': 'john123', 'phone': '08123456780', 'address': 'Jl. Merdeka No. 45'},
-    ]);
+    _addUser('User Test', 'user@example.com', 'password123', phone: '08123456789', address: 'Jl. Contoh No. 123');
+    _addUser('John Doe', 'john@example.com', 'john123', phone: '08123456780', address: 'Jl. Merdeka No. 45');
   }
 
-  void _initializeUsers() {
-    for (var oldUser in _registeredUsers) {
-      final existing = _users.any((u) => u.email == oldUser['email']);
-      if (!existing) {
-        _users.add(User(
-          id: DateTime.now().millisecondsSinceEpoch.toString(),
-          name: oldUser['name']!,
-          email: oldUser['email']!,
-          password: oldUser['password']!,
-          isActive: true,
-        ));
-      }
-    }
+  User _addUser(String name, String email, String password, {String phone = '', String address = ''}) {
+    final user = User(
+      id: getNextUserId(),
+      name: name,
+      email: email,
+      password: password,
+      phone: phone,
+      address: address,
+    );
+    _lastUserId++;
+    _users.add(user);
+    return user;
   }
 
   void _initializeBooks() {
@@ -127,119 +136,80 @@ class LibraryProvider extends ChangeNotifier {
   List<User> getAllUsersList() => List.from(_users);
   
   void removeUser(String userId) {
-    final user = _users.firstWhere(
-      (u) => u.id == userId,
-      orElse: () => User(id: '', name: '', email: '', password: '', isActive: false),
-    );
-    _users.removeWhere((u) => u.id == userId);
-    _registeredUsers.removeWhere((u) => u['email'] == user.email);
-    if (_currentMemberEmail == user.email) {
-      logout();
+    if (!_users.any((u) => u.id == userId)) return;
+
+    // Buku yang masih dipinjam akun ini dikembalikan ke rak.
+    for (final loan in _loans.remove(userId) ?? const <Book>[]) {
+      _markAvailable(loan.id);
     }
+    _history.remove(userId);
+    _users.removeWhere((u) => u.id == userId);
+    if (_currentUser?.id == userId) _currentUser = null;
     notifyListeners();
   }
-  
-  String getNextUserId() {
-    if (_users.isEmpty) return '1';
-    final maxId = _users.fold<int>(0, (max, user) {
-      final idNum = int.tryParse(user.id) ?? 0;
-      return idNum > max ? idNum : max;
-    });
-    return (maxId + 1).toString();
+
+  // ID tidak pernah dipakai ulang, walaupun akun sudah dihapus.
+  String getNextUserId() => '${_lastUserId + 1}';
+
+  User? _findByEmail(String email) {
+    for (final user in [_admin, ..._users]) {
+      if (user.email == email) return user;
+    }
+    return null;
   }
 
   // ==================== UPDATE PROFILE ====================
-  void updateProfile(String newName, String newEmail, {String phone = '', String address = ''}) {
-    _currentMemberName = newName;
-    _currentMemberEmail = newEmail;
-    _currentMemberPhone = phone;
-    _currentMemberAddress = address;
+  /// Mengembalikan pesan kesalahan, atau null jika berhasil.
+  String? updateProfile(String newName, String newEmail, {String phone = '', String address = ''}) {
+    final user = _currentUser;
+    if (user == null) return 'Silakan login terlebih dahulu';
+    if (newName.isEmpty) return 'Nama lengkap harus diisi!';
+    if (!newEmail.contains('@')) return 'Email tidak valid!';
+    final owner = _findByEmail(newEmail);
+    if (owner != null && owner.id != user.id) return 'Email sudah terdaftar!';
+
+    user.name = newName;
+    user.email = newEmail;
+    user.phone = phone;
+    user.address = address;
     notifyListeners();
+    return null;
   }
 
   // ==================== CHANGE PASSWORD ====================
   bool changePassword(String oldPassword, String newPassword) {
-    if (_currentMemberPassword == oldPassword) {
-      _currentMemberPassword = newPassword;
-      notifyListeners();
-      return true;
-    }
-    return false;
+    final user = _currentUser;
+    if (user == null || user.password != oldPassword) return false;
+    user.password = newPassword;
+    notifyListeners();
+    return true;
   }
 
   // ==================== LOGIN REGISTER ====================
   bool loginUser(String email, String password) {
-    if (email == 'admin@smartlibrary.com' && password == 'admin123') {
-      _currentMemberName = 'Administrator';
-      _currentMemberEmail = email;
-      _currentMemberPassword = password;
-      _currentMemberRole = 'admin';
-      _isLoggedIn = true;
-      notifyListeners();
-      return true;
-    }
-    
-    try {
-      final user = _users.firstWhere((u) => u.email == email && u.password == password);
-      _currentMemberName = user.name;
-      _currentMemberEmail = email;
-      _currentMemberPassword = password;
-      _currentMemberRole = 'member';
-      _isLoggedIn = true;
-      notifyListeners();
-      return true;
-    } catch (e) {
-      return false;
-    }
-  }
-  
-  bool registerUser(String name, String email, String password) {
-    if (_registeredUsers.any((u) => u['email'] == email)) return false;
-    
-    _registeredUsers.add({
-      'name': name,
-      'email': email,
-      'password': password,
-      'phone': '',
-      'address': '',
-    });
-    
-    _users.add(User(
-      id: getNextUserId(),
-      name: name,
-      email: email,
-      password: password,
-      isActive: true,
-    ));
-    
-    _currentMemberName = name;
-    _currentMemberEmail = email;
-    _currentMemberPassword = password;
-    _currentMemberRole = 'member';
-    _isLoggedIn = true;
-    
+    final user = _findByEmail(email);
+    if (user == null || user.password != password) return false;
+    _currentUser = user;
     notifyListeners();
     return true;
   }
-  
-  void loginAsAdmin() {
-    _currentMemberName = 'Administrator';
-    _currentMemberEmail = 'admin@smartlibrary.com';
-    _currentMemberPassword = 'admin123';
-    _currentMemberRole = 'admin';
-    _isLoggedIn = true;
+
+  /// Hanya berhasil untuk akun berperan admin.
+  bool loginAsAdmin(String email, String password) {
+    if (_findByEmail(email)?.role != 'admin') return false;
+    return loginUser(email, password);
+  }
+
+  bool registerUser(String name, String email, String password) {
+    if (_findByEmail(email) != null) return false;
+    _currentUser = _addUser(name, email, password);
     notifyListeners();
+    return true;
   }
 
   void logout() {
-    _currentMemberName = 'Peserta';
-    _currentMemberEmail = '';
-    _currentMemberPassword = '';
-    _currentMemberRole = 'member';
-    _currentMemberPhone = '';
-    _currentMemberAddress = '';
-    _isLoggedIn = false;
-    _borrowedBooks.clear();
+    // Data pinjaman tidak dihapus: tetap milik akun yang meminjam.
+    _currentUser = null;
     notifyListeners();
   }
 
@@ -295,17 +265,19 @@ class LibraryProvider extends ChangeNotifier {
   }
 
   // ==================== PEMINJAMAN ====================
-  bool canBorrow() => _borrowedBooks.length < _maxBorrowLimit;
-  
+  bool canBorrow() => isLoggedIn && borrowedCount < _maxBorrowLimit;
+
   String borrowBook(String bookId) {
+    final user = _currentUser;
+    if (user == null) return 'Silakan login terlebih dahulu';
     if (!canBorrow()) return 'Kuota peminjaman penuh! Maksimal $_maxBorrowLimit buku';
     final bookIndex = _books.indexWhere((b) => b.id == bookId);
     if (bookIndex == -1) return 'Buku tidak ditemukan';
     if (!_books[bookIndex].isAvailable) return 'Buku sedang dipinjam';
-    
+
     final now = DateTime.now();
     final returnDate = now.add(const Duration(days: 7));
-    
+
     final borrowedBook = Book(
       id: _books[bookIndex].id,
       title: _books[bookIndex].title,
@@ -316,21 +288,23 @@ class LibraryProvider extends ChangeNotifier {
       returnDate: _formatDate(returnDate),
       imageUrl: _books[bookIndex].imageUrl,
     );
-    
+
     _books[bookIndex] = borrowedBook;
-    _borrowedBooks.add(borrowedBook);
+    _loans.putIfAbsent(user.id, () => []).add(borrowedBook);
     notifyListeners();
     return 'Berhasil meminjam buku';
   }
-  
+
   String returnBook(String bookId) {
-    final borrowedIndex = _borrowedBooks.indexWhere((b) => b.id == bookId);
+    final user = _currentUser;
+    if (user == null) return 'Silakan login terlebih dahulu';
+    final loans = _loans[user.id] ?? <Book>[];
+    final borrowedIndex = loans.indexWhere((b) => b.id == bookId);
     if (borrowedIndex == -1) return 'Buku tidak ditemukan';
-    final bookIndex = _books.indexWhere((b) => b.id == bookId);
-    if (bookIndex == -1) return 'Buku tidak ditemukan';
-    
-    final returnedBookData = _borrowedBooks[borrowedIndex];
-    _completedBorrowings.add({
+    if (!_books.any((b) => b.id == bookId)) return 'Buku tidak ditemukan';
+
+    final returnedBookData = loans[borrowedIndex];
+    _history.putIfAbsent(user.id, () => []).add({
       'bookId': returnedBookData.id,
       'bookTitle': returnedBookData.title,
       'author': returnedBookData.author,
@@ -339,24 +313,32 @@ class LibraryProvider extends ChangeNotifier {
       'returnDate': returnedBookData.returnDate,
       'returnedAt': _formatDate(DateTime.now()),
     });
-    
-    _books[bookIndex] = Book(
-      id: _books[bookIndex].id,
-      title: _books[bookIndex].title,
-      author: _books[bookIndex].author,
-      category: _books[bookIndex].category,
-      isAvailable: true,
-      imageUrl: _books[bookIndex].imageUrl,
-    );
-    _borrowedBooks.removeAt(borrowedIndex);
+
+    _markAvailable(bookId);
+    loans.removeAt(borrowedIndex);
     notifyListeners();
     return 'Buku berhasil dikembalikan';
   }
-  
-  List<Book> getBorrowedBooks() => List.from(_borrowedBooks);
-  
-  List<Book> getCompletedBorrowingsAsBooks() {
-    return _completedBorrowings.map((item) {
+
+  void _markAvailable(String bookId) {
+    final index = _books.indexWhere((b) => b.id == bookId);
+    if (index == -1) return;
+    _books[index] = Book(
+      id: _books[index].id,
+      title: _books[index].title,
+      author: _books[index].author,
+      category: _books[index].category,
+      isAvailable: true,
+      imageUrl: _books[index].imageUrl,
+    );
+  }
+
+  List<Book> getBorrowedBooks() => List.from(borrowedBooks);
+
+  List<Book> getCompletedBorrowingsAsBooks() => _toBooks(completedBorrowings);
+
+  List<Book> _toBooks(Iterable<Map<String, dynamic>> items) {
+    return items.map((item) {
       return Book(
         id: item['bookId'],
         title: item['bookTitle'],
@@ -368,7 +350,7 @@ class LibraryProvider extends ChangeNotifier {
       );
     }).toList();
   }
-  
+
   String _formatDate(DateTime date) {
     const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
       'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];

@@ -56,7 +56,7 @@ class _AdminScreenState extends State<AdminScreen> {
             onPressed: () {
               final provider = Provider.of<LibraryProvider>(context, listen: false);
               provider.logout();
-              Navigator.pushReplacementNamed(context, '/');
+              Navigator.pushNamedAndRemoveUntil(context, '/', (route) => false);
             },
             tooltip: 'Logout',
           ),
@@ -106,11 +106,11 @@ class DashboardAdmin extends StatelessWidget {
     
     final totalBooks = provider.books.length;
     final availableBooks = provider.books.where((b) => b.isAvailable).length;
-    final borrowedBooks = provider.borrowedCount;
+    final borrowedBooks = provider.getAllBorrowedBooks().length;
     final categories = provider.getAllCategories().length;
     final totalUsers = provider.getTotalUsers();
     final activeUsers = provider.getActiveUsers();
-    final totalBorrowings = provider.completedBorrowings.length + provider.borrowedCount;
+    final totalBorrowings = provider.getAllCompletedBorrowingsAsBooks().length + borrowedBooks;
     
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -630,8 +630,8 @@ class ManageBorrowingsAdmin extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = Provider.of<LibraryProvider>(context);
-    final activeBorrowings = provider.getBorrowedBooks();
-    final completedBorrowings = provider.getCompletedBorrowingsAsBooks();
+    final activeBorrowings = provider.getAllBorrowedBooks();
+    final completedBorrowings = provider.getAllCompletedBorrowingsAsBooks();
     
     return DefaultTabController(
       length: 2,

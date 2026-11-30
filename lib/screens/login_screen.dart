@@ -482,17 +482,15 @@ class _LoginScreenState extends State<LoginScreen> {
     Navigator.pop(dialogContext);
     final email = _emailController.text.trim();
     final password = _passwordController.text;
-    
-    if (email == 'admin@smartlibrary.com' && password == 'admin123') {
-      setState(() => _isLoading = true);
-      await Future.delayed(const Duration(seconds: 1));
-      final provider = Provider.of<LibraryProvider>(context, listen: false);
-      provider.loginAsAdmin();
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Login Admin berhasil!'), backgroundColor: Colors.green));
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AdminScreen()));
-      }
+    setState(() => _isLoading = true);
+    await Future.delayed(const Duration(seconds: 1));
+    if (!mounted) return;
+    final provider = Provider.of<LibraryProvider>(context, listen: false);
+    final success = provider.loginAsAdmin(email, password);
+    setState(() => _isLoading = false);
+    if (success) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Login Admin berhasil!'), backgroundColor: Colors.green));
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AdminScreen()));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Email atau password admin salah!'), backgroundColor: Colors.red));
     }
